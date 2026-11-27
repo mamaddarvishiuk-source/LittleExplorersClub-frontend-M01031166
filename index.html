@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Little Explorers Club</title>
+
+    <!-- vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- font awesome icons  -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+    <!-- nunito font from google fonts -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap">
+    <!-- my css -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="app">
+
+    <!-- header -->
+    <header>
+        <!-- logo and site name -->
+        <div class="brand">
+            <img class="logo" src="images/logo.png" alt="Little Explorers Club logo">
+            <div>
+                <h1 v-text="sitename"></h1>
+                <p class="tagline">Fun after-school classes for curious kids</p>
+            </div>
+        </div>
+
+        <!-- cart button, disabled if the cart is empty
+             clicking it swaps between lessons page and cart page -->
+        <button class="cart-button" v-on:click="toggleCart" v-bind:disabled="numberOfItems === 0">
+            <span v-if="displayCart"><i class="fa fa-arrow-left"></i> Back to lessons</span>
+            <span v-else><i class="fa fa-shopping-cart"></i> Cart <span class="badge">{{ numberOfItems }}</span></span>
+        </button>
+    </header>
+
+    <main>
+        <!-- shows after the order goes through -->
+        <p class="message" v-if="confirmationMessage">
+            <i class="fa fa-check-circle"></i> {{ confirmationMessage }}
+        </p>
+
+        <p class="error-box" v-if="errorMessage">{{ errorMessage }}</p>
+
+        <!-- lessons page -->
+        <div v-if="!displayCart">
+
+            <div class="controls">
+                <!-- search box (challenge), the actual searching happens on the server -->
+                <label>
+                    Search
+                    <input type="text" v-model="searchText" placeholder="Search lessons..." title="Search by subject, location, price or spaces">
+                </label>
+
+                <!-- sort options -->
+                <label>
+                    Sort by
+                    <select v-model="sortType">
+                        <option value="topic">Subject</option>
+                        <option value="location">Location</option>
+                        <option value="price">Price</option>
+                        <option value="space">Spaces</option>
+                    </select>
+                </label>
+
+                <!-- asc / desc -->
+                <span class="order-choice">
+                    Order
+                    <label><input type="radio" v-model="ascending" v-bind:value="true"> Ascending</label>
+                    <label><input type="radio" v-model="ascending" v-bind:value="false"> Descending</label>
+                </span>
+
+                <!-- teacher filter (challenge) -->
+                <label>
+                    Teacher
+                    <select v-model="selectedTeacher" v-on:change="showTeacherLessons">
+                        <option value="">All teachers</option>
+                        <option v-for="teacher in teachers" v-bind:value="teacher._id">
+                            {{ teacher.firstName }} {{ teacher.lastName }}
+                        </option>
+                    </select>
+                </label>
+
+                <!-- buttons to switch between 3d carousel and normal grid -->
+                <div class="view-toggle" title="Choose how the lessons are shown">
+                    <button v-bind:class="{ selected: viewMode === '3d' }" v-on:click="viewMode = '3d'">
+                        <i class="fa fa-cube"></i> 3D
+                    </button>
+                    <button v-bind:class="{ selected: viewMode === 'grid' }" v-on:click="viewMode = 'grid'">
+                        <i class="fa fa-th"></i> Grid
+                    </button>
+                </div>
+            </div>
+
+            <p class="no-lessons" v-if="lessons.length === 0">No lessons to show.</p>
+
+            <div class="carousel-wrap" v-bind:class="{ 'is-3d': viewMode === '3d' }">
+
+            <!-- left/right arrows, only in 3d mode -->
+            <button class="arrow arrow-left" v-if="viewMode === '3d' && sortedLessons.length > 1"
+                    v-on:click="previousLesson" v-bind:disabled="activeIndex === 0" aria-label="Previous lesson">
+                <i class="fa fa-chevron-left"></i>
+            </button>
+            <button class="arrow arrow-right" v-if="viewMode === '3d' && sortedLessons.length > 1"
+                    v-on:click="nextLesson" v-bind:disabled="activeIndex === sortedLessons.length - 1" aria-label="Next lesson">
+                <i class="fa fa-chevron-right"></i>
+            </button>
+
+            <!-- v-for to make a card for every lesson
+                 both views use the same cards, just a different css class
+                 in 3d mode cardStyle(index) moves each card around the middle one
+                 you can move it with the mouse wheel, arrow keys or swiping on a phone -->
+            <div class="lesson-list"
+                 v-bind:class="{ 'is-3d': viewMode === '3d' }"
+                 tabindex="0"
+                 v-on:keydown.left="previousLesson"
+                 v-on:keydown.right="nextLesson"
+                 v-on:wheel="onWheel"
+                 v-on:touchstart="touchStart"
+                 v-on:touchend="touchEnd">
+                <div class="lesson"
+                     v-for="(lesson, index) in sortedLessons"
+                     v-bind:key="lesson.id"
+                     v-bind:class="{ active: viewMode === '3d' && index === activeIndex }"
+                     v-bind:style="viewMode === '3d' ? cardStyle(index) : {}"
+                     v-on:click="goToLesson(index)">
+                    <img v-bind:src="imageUrl(lesson)" v-bind:alt="lesson.alt">
+                    <h2><i class="fa" v-bind:class="lesson.icon"></i> {{ lesson.topic }}</h2>
+                    <!-- teacher name(s), click to open their profile -->
+                    <p class="teacher-line" v-if="teachersFor(lesson).length > 0">
+                        <b>Teacher:</b>
+                        <template v-for="(teacher, i) in teachersFor(lesson)" v-bind:key="teacher._id">
+                            <span v-if="i > 0"> &amp; </span>
+                            <a href="#" class="teacher-link" role="button"
+                               v-on:click.stop.prevent="openTeacher(teacher)">{{ teacher.firstName }} {{ teacher.lastName }}</a>
+                        </template>
+                    </p>
+                    <p><b>Location:</b> {{ lesson.location }}</p>
+                    <p><b>Price:</b> £{{ lesson.price }}</p>
+                    <p v-bind:class="{ 'low-spaces': spacesLeft(lesson) <= 2 }"><b>Spaces:</b> {{ spacesLeft(lesson) }}</p>
+
+                    <!-- button is always shown but disabled when spaces = 0
+                         .stop so clicking it doesnt also move the carousel -->
+                    <button v-on:click.stop="addToCart(lesson)" v-bind:disabled="!canAddToCart(lesson)">
+                        <i class="fa fa-cart-plus"></i> Add to cart
+                    </button>
+                </div>
+            </div>
+
+            </div>
+
+            <!-- counter and dots under the carousel, click a dot to go to that lesson -->
+            <div class="carousel-dots" v-if="viewMode === '3d' && sortedLessons.length > 1">
+                <span class="carousel-count">{{ activeIndex + 1 }} / {{ sortedLessons.length }}</span>
+                <button v-for="(lesson, index) in sortedLessons"
+                        v-bind:key="lesson.id"
+                        v-bind:class="{ current: index === activeIndex }"
+                        v-bind:title="lesson.topic"
+                        v-bind:aria-label="'Show ' + lesson.topic"
+                        v-on:click="goToLesson(index)"></button>
+            </div>
+        </div>
+
+        <!-- cart page -->
+        <div v-else>
+            <h2>Shopping Cart</h2>
+
+            <!-- one row per lesson in the cart + how many of it -->
+            <div class="cart-item" v-for="lesson in cartLessons" v-bind:key="lesson.id">
+                <span><i class="fa" v-bind:class="lesson.icon"></i> {{ lesson.topic }} - {{ lesson.location }}</span>
+                <span>£{{ lesson.price }} x {{ cartCount(lesson.id) }}</span>
+                <button v-on:click="removeFromCart(lesson.id)">
+                    <i class="fa fa-trash"></i> Remove
+                </button>
+            </div>
+            <p class="total"><b>Total:</b> £{{ cartTotal }}</p>
+
+            <!-- checkout form is on the cart page -->
+            <h2>Checkout</h2>
+            <div class="checkout">
+                <label>
+                    Name
+                    <input type="text" v-model="order.name" placeholder="Letters only">
+                </label>
+                <p class="error" v-if="order.name !== '' && !nameIsValid">Name must contain letters only.</p>
+
+                <label>
+                    Phone
+                    <input type="text" v-model="order.phone" placeholder="Numbers only">
+                </label>
+                <p class="error" v-if="order.phone !== '' && !phoneIsValid">Phone must contain numbers only.</p>
+
+                <!-- only works once name and phone are both valid -->
+                <button v-on:click="submitOrder" v-bind:disabled="!canCheckout">
+                    <i class="fa fa-check"></i> Checkout
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- teacher profile popup -->
+    <!-- closes if you click outside it or press esc -->
+    <div class="profile-overlay" v-if="selectedProfile" v-on:click.self="closeTeacher">
+        <div class="profile-card" role="dialog" aria-modal="true"
+             v-bind:aria-label="'Profile of ' + selectedProfile.firstName + ' ' + selectedProfile.lastName">
+            <button class="profile-close" v-on:click="closeTeacher" aria-label="Close profile">
+                <i class="fa fa-times"></i>
+            </button>
+
+            <!-- avatar comes from the server, if it fails to load it shows initials instead -->
+            <div class="profile-avatar" v-bind:style="{ background: selectedProfile.colour }">
+                <img v-if="hasAvatar(selectedProfile)"
+                     v-bind:src="avatarUrl(selectedProfile)"
+                     v-bind:alt="selectedProfile.firstName + ' ' + selectedProfile.lastName"
+                     v-on:error="avatarFailed(selectedProfile)">
+                <span v-else>{{ initials(selectedProfile) }}</span>
+            </div>
+
+            <h2>{{ selectedProfile.firstName }} {{ selectedProfile.lastName }}</h2>
+            <p class="profile-bio" v-if="selectedProfile.bio">{{ selectedProfile.bio }}</p>
+
+            <h3>Teaches</h3>
+            <ul class="profile-lessons">
+                <li v-for="lesson in profileLessons(selectedProfile)" v-bind:key="lesson.id">
+                    <i class="fa" v-bind:class="lesson.icon"></i>
+                    <b>{{ lesson.topic }}</b>
+                    <span>{{ lesson.location }} · £{{ lesson.price }}</span>
+                </li>
+            </ul>
+
+            <!-- does the same thing as picking the teacher in the dropdown -->
+            <button class="profile-action" v-on:click="showProfileLessons">
+                <i class="fa fa-filter"></i> See {{ selectedProfile.firstName }}'s lessons
+            </button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    // back end url
+    // swap these two lines when testing locally (lab 8.3)
+       // const BASE_URL = "https://m01031166-after-school.onrender.com";
+    const BASE_URL = "http://localhost:3000";
+
+    const {createApp} = Vue
+    const myApp = createApp({
+        data() {
+            return {
+                sitename: "Little Explorers Club",
+                lessons: [],          // whats shown right now (all / search results / one teachers lessons)
+                allLessons: [],       // all lessons, the cart page uses this
+                cart: [],             // lesson ids, one for each space e.g. [1001, 1001, 1004]
+                displayCart: false,   // true when on the cart page
+                sortType: "topic",    // topic, location, price or space
+                ascending: true,
+                searchText: "",
+                teachers: [],
+                selectedTeacher: "",  // empty = all teachers
+                order: {
+                    name: "",
+                    phone: ""
+                },
+                confirmationMessage: "",
+                errorMessage: "",
+                viewMode: "3d",       // "3d" or "grid"
+                activeIndex: 0,       // index of the card in the middle
+                selectedProfile: null, // teacher in the popup, null if closed
+                brokenAvatars: {},    // avatars that didnt load
+                touchX: 0,            // x position where the swipe started
+                lastWheel: 0          // last wheel move time, stops it skipping loads of cards
+            }
+        },
+
+        // runs when the app is created 
+        created() {
+            this.fetchData();
+            this.fetchTeachers();
+            // esc closes the teacher popup
+            window.addEventListener("keydown", (event) => {
+                if (event.key === "Escape") {
+                    this.closeTeacher();
+                }
+            });
+        },
+
+        // watcher so the search runs every time searchText changes 
+        watch: {
+            searchText: "searchLessons",
+            // reset the carousel when the sorting or the lessons change
+            sortType: "resetCarousel",
+            ascending: "resetCarousel",
+            lessons: "resetCarousel"
+        },
+
+        computed: {
+            // sorting 
+            sortedLessons() {
+                let lessonsCopy = this.lessons.slice();   // copy it so we dont sort the original
+                let type = this.sortType;
+                let ascending = this.ascending;
+                let app = this;
+
+                lessonsCopy.sort(function(a, b) {
+                    let valueA = a[type];
+                    let valueB = b[type];
+                    // for spaces use whats left after the cart, not the db value
+                    if (type === "space") {
+                        valueA = app.spacesLeft(a);
+                        valueB = app.spacesLeft(b);
+                    }
+                    let result = 0;
+                    if (valueA < valueB) result = -1;
+                    if (valueA > valueB) result = 1;
+                    return ascending ? result : -result;
+                });
+                return lessonsCopy;
+            },
+
+            // items in cart 
+            numberOfItems() {
+                return this.cart.length;
+            },
+
+            // lessons in the cart without duplicates
+            cartLessons() {
+                let app = this;
+                return this.allLessons.filter(function(lesson) {
+                    return app.cartCount(lesson.id) > 0;
+                });
+            },
+
+            cartTotal() {
+                let total = 0;
+                for (let lesson of this.cartLessons) {
+                    total += lesson.price * this.cartCount(lesson.id);
+                }
+                return total;
+            },
+
+            // name has to be letters only (spaces between words are ok)
+            nameIsValid() {
+                return /^[A-Za-z]+( [A-Za-z]+)*$/.test(this.order.name.trim());
+            },
+
+            // phone has to be numbers only
+            phoneIsValid() {
+                return /^[0-9]+$/.test(this.order.phone);
+            },
+
+            // checkout button only enabled if both are valid and cart isnt empty
+            canCheckout() {
+                return this.nameIsValid && this.phoneIsValid && this.cart.length > 0;
+            }
+        },
+
+        methods: {
+            // GET /lessons (lab 4.5 / 5.2)
+            async fetchData() {
+                const url = BASE_URL + "/lessons";
+                try {
+                    let response = await (fetch(url));
+                    this.allLessons = await response.json();
+                    this.lessons = this.allLessons;
+                    this.errorMessage = "";
+                } catch (err) {
+                    // server is off or render is still waking up
+                    this.errorMessage = "Could not reach the server. Please try again in a minute.";
+                }
+            },
+
+            // GET /search?q= (challenge)
+            async searchLessons() {
+                if (this.searchText === "") {
+                    // search box cleared so load all lessons again, unless a teacher is picked
+                    if (this.selectedTeacher === "") {
+                        this.fetchData();
+                    }
+                    return;
+                }
+                this.selectedTeacher = "";
+                const url = BASE_URL + "/search?q=" + encodeURIComponent(this.searchText);
+                let response = await (fetch(url));
+                this.lessons = await response.json();
+            },
+
+            // GET /teachers for the dropdown (challenge)
+            async fetchTeachers() {
+                const url = BASE_URL + "/teachers";
+                let response = await (fetch(url));
+                this.teachers = await response.json();
+            },
+
+            // GET /teachers/:_id/lessons - only show that teachers lessons (challenge)
+            async showTeacherLessons() {
+                this.searchText = "";
+                if (this.selectedTeacher === "") {
+                    this.fetchData();
+                    return;
+                }
+                const url = BASE_URL + "/teachers/" + this.selectedTeacher + "/lessons";
+                let response = await (fetch(url));
+                this.lessons = await response.json();
+            },
+
+            // ----- teacher stuff (names on cards + popup) -----
+
+            // finds the teachers that have this lesson id in their lessonIDs
+            teachersFor(lesson) {
+                return this.teachers.filter(function(teacher) {
+                    return teacher.lessonIDs.includes(lesson.id);
+                });
+            },
+
+            // lessons for the profile popup
+            profileLessons(teacher) {
+                return this.allLessons.filter(function(lesson) {
+                    return teacher.lessonIDs.includes(lesson.id);
+                });
+            },
+
+            openTeacher(teacher) {
+                this.selectedProfile = teacher;
+            },
+
+            closeTeacher() {
+                this.selectedProfile = null;
+            },
+
+            // the button in the popup, picks the teacher in the dropdown and loads their lessons
+            showProfileLessons() {
+                this.selectedTeacher = this.selectedProfile._id;
+                this.closeTeacher();
+                this.displayCart = false;
+                this.showTeacherLessons();
+            },
+
+            // avatars are in staticFiles on the server, same as the lesson images
+            avatarUrl(teacher) {
+                return BASE_URL + "/images/" + teacher.avatar;
+            },
+
+            hasAvatar(teacher) {
+                return teacher.avatar && !this.brokenAvatars[teacher._id];
+            },
+
+            // if the image 404s show the initials
+            avatarFailed(teacher) {
+                this.brokenAvatars[teacher._id] = true;
+            },
+
+            initials(teacher) {
+                return teacher.firstName.charAt(0) + teacher.lastName.charAt(0);
+            },
+
+            // 3d carousel
+
+            // works out where each card goes. middle one faces the front, the rest
+            // go to the side, rotate (rotateY) and go back a bit (translateZ)
+            // translateX is in % so it still works on phones
+            // the numbers are just what looked right after trying a few
+            cardStyle(index) {
+                let offset = index - this.activeIndex;    // minus = left side, plus = right side
+                let distance = Math.abs(offset);
+                let direction = Math.sign(offset);
+
+                let shift = 0;
+                if (distance > 0) {
+                    shift = 88 + Math.min(distance - 1, 3) * 34 + Math.max(distance - 4, 0) * 12;
+                }
+                let angle = -direction * 35;
+                let depth = -distance * 110;
+                let scale = 1.06;                         // middle card slightly bigger
+                if (distance > 0) {
+                    scale = Math.max(0.6, 0.9 - (distance - 1) * 0.07);
+                }
+                // make far cards darker (tried opacity first but the text overlapped)
+                let brightness = Math.max(0.72, 1 - distance * 0.06);
+
+                return {
+                    transform: "translateX(" + (direction * shift) + "%) translateZ(" + depth + "px) " +
+                               "rotateY(" + angle + "deg) scale(" + scale + ")",
+                    zIndex: 100 - distance,
+                    filter: "brightness(" + brightness + ")"
+                };
+            },
+
+            nextLesson() {
+                if (this.activeIndex < this.sortedLessons.length - 1) {
+                    this.activeIndex++;
+                }
+            },
+
+            previousLesson() {
+                if (this.activeIndex > 0) {
+                    this.activeIndex--;
+                }
+            },
+
+            goToLesson(index) {
+                this.activeIndex = index;
+            },
+
+            // start from the middle card so theres cards on both sides
+            resetCarousel() {
+                this.activeIndex = Math.floor((this.sortedLessons.length - 1) / 2);
+                if (this.activeIndex < 0) {
+                    this.activeIndex = 0;
+                }
+            },
+
+            // mouse wheel / trackpad scrolling moves the carousel
+            // 300ms gap otherwise one scroll on a trackpad skips like 5 cards
+            onWheel(event) {
+                if (this.viewMode !== "3d") {
+                    return;                               // grid mode, just scroll normally
+                }
+                let amount = event.deltaY;
+                if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+                    amount = event.deltaX;                // sideways swipe on trackpad
+                }
+                let atStart = this.activeIndex === 0 && amount < 0;
+                let atEnd = this.activeIndex === this.sortedLessons.length - 1 && amount > 0;
+                if (atStart || atEnd || Math.abs(amount) < 4) {
+                    return;                               // at the first/last card so let the page scroll
+                }
+                event.preventDefault();                   // stop the page scrolling at the same time
+                let now = Date.now();
+                if (now - this.lastWheel < 300) {
+                    return;
+                }
+                this.lastWheel = now;
+                if (amount > 0) {
+                    this.nextLesson();
+                } else {
+                    this.previousLesson();
+                }
+            },
+
+            // swiping on phones
+            touchStart(event) {
+                this.touchX = event.changedTouches[0].clientX;
+            },
+
+            touchEnd(event) {
+                let moved = event.changedTouches[0].clientX - this.touchX;
+                if (moved < -40) this.nextLesson();
+                if (moved > 40) this.previousLesson();
+            },
+
+            // image url from the server (lab 5.4)
+            imageUrl(lesson) {
+                return BASE_URL + "/images/" + lesson.image;
+            },
+
+            // counts how many times this id is in the cart 
+            cartCount(id) {
+                let count = 0;
+                for (let cartId of this.cart) {
+                    if (cartId === id) {
+                        count++;
+                    }
+                }
+                return count;
+            },
+
+            // spaces in db minus whats already in the cart
+            spacesLeft(lesson) {
+                return lesson.space - this.cartCount(lesson.id);
+            },
+
+            // lab 3.3
+            canAddToCart(lesson) {
+                return this.spacesLeft(lesson) > 0;
+            },
+
+            // add one space to the cart 
+            addToCart(lesson) {
+                if (this.canAddToCart(lesson)) {
+                    this.cart.push(lesson.id);
+                    this.confirmationMessage = "";
+                }
+            },
+
+            // removes one from the cart so the space goes back to the lesson 
+            removeFromCart(id) {
+                let index = this.cart.indexOf(id);
+                if (index !== -1) {
+                    this.cart.splice(index, 1);
+                }
+                // cart empty so go back to lessons
+                if (this.cart.length === 0) {
+                    this.displayCart = false;
+                }
+            },
+
+            // lab 2.5
+            toggleCart() {
+                this.displayCart = !this.displayCart;
+            },
+
+            // PUT /lessons/:_id to change the spaces 
+            async updateLesson(lesson, newSpace) {
+                let updateBody = {
+                    space: newSpace
+                };
+                const url = BASE_URL + "/lessons/" + lesson._id;
+                const options = {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(updateBody)
+                }
+                let response = await (fetch(url, options));
+                return await response.json();
+            },
+
+            // checkout - POST the order then PUT the new spaces 
+            async submitOrder() {
+                // lessonIDs and spaces line up, so spaces[0] is how many of lessonIDs[0]
+                let lessonIDs = [];
+                let spaces = [];
+                for (let lesson of this.cartLessons) {
+                    lessonIDs.push(lesson.id);
+                    spaces.push(this.cartCount(lesson.id));
+                }
+
+                let orderBody = {
+                    name: this.order.name.trim(),
+                    phone: this.order.phone,
+                    lessonIDs: lessonIDs,
+                    spaces: spaces
+                };
+
+                // save the order
+                const url = BASE_URL + "/orders";
+                const options = {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(orderBody)
+                }
+                let response = await (fetch(url, options));
+                let result = await response.json();
+
+                // then update the spaces for each lesson
+                for (let lesson of this.cartLessons) {
+                    let newSpace = lesson.space - this.cartCount(lesson.id);
+                    await this.updateLesson(lesson, newSpace);
+                }
+
+                // show message, clear everything and go back to lessons 
+                if (result.acknowledged) {
+                    this.confirmationMessage = "Thank you " + orderBody.name + ", your order has been submitted!";
+                }
+                this.cart = [];
+                this.order.name = "";
+                this.order.phone = "";
+                this.displayCart = false;
+                this.searchText = "";
+                this.selectedTeacher = "";
+                this.fetchData();
+            }
+        }
+    })
+    myApp.mount('#app')
+</script>
+
+</body>
+</html>
