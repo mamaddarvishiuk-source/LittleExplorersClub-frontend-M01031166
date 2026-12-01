@@ -241,9 +241,10 @@
 
 <script type="module">
     // back end url
-    // swap these two lines when testing locally (lab 8.3)
+   
      const BASE_URL = "https://m01031166-after-school.onrender.com";
-  //  const BASE_URL = "http://localhost:3000";
+     // const BASE_URL = "http://localhost:3000";  // for local testing
+  
 
     const {createApp} = Vue
     const myApp = createApp({
@@ -298,7 +299,7 @@
         computed: {
             // sorting 
             sortedLessons() {
-                let lessonsCopy = this.lessons.slice();   // copy it so we dont sort the original
+                let lessonsCopy = this.lessons.slice();   
                 let type = this.sortType;
                 let ascending = this.ascending;
                 let app = this;
@@ -381,6 +382,7 @@
                     return;
                 }
                 this.selectedTeacher = "";
+                this.confirmationMessage = "";
                 const url = BASE_URL + "/search?q=" + encodeURIComponent(this.searchText);
                 try {
                     let response = await fetch(url);
@@ -413,6 +415,7 @@
             // GET /teachers/:_id/lessons - only show that teachers lessons (challenge)
             async showTeacherLessons() {
                 this.searchText = "";
+                this.confirmationMessage = "";
                 if (this.selectedTeacher === "") {
                     this.fetchData();
                     return;
@@ -624,6 +627,9 @@
             // lab 2.5
             toggleCart() {
                 this.displayCart = !this.displayCart;
+                //old message cleared when switching between pages
+                this.errorMessage = "";
+                this.confirmationMessage = "";
             },
 
             // PUT /lessons/:_id to change the spaces 
@@ -693,7 +699,9 @@
                     this.order.phone = "";
                     this.displayCart = false;
                     this.searchText = "";
+                
                     this.selectedTeacher = "";
+          
                     this.fetchData();
                 } catch (err) {
                     // network error, e.g. render server is asleep
