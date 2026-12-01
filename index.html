@@ -95,7 +95,11 @@
                 </div>
             </div>
 
-            <p class="no-lessons" v-if="lessons.length === 0">No lessons to show.</p>
+             <!-- empty message depends on why there are no lessons -->
+            <p class="no-lessons" v-if="lessons.length === 0 && searchText !== ''">
+                No lessons match "{{ searchText }}". Try another word.
+            </p>
+            <p class="no-lessons" v-else-if="lessons.length === 0">No lessons to show.</p>
 
             <div class="carousel-wrap" v-bind:class="{ 'is-3d': viewMode === '3d' }">
 
