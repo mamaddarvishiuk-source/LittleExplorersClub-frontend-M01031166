@@ -644,26 +644,36 @@
                     },
                     body: JSON.stringify(orderBody)
                 }
-                let response = await (fetch(url, options));
-                let result = await response.json();
+                try {
+                    let response = await fetch(url, options);
+                    let result = await response.json();
 
-                // then update the spaces for each lesson
-                for (let lesson of this.cartLessons) {
-                    let newSpace = lesson.space - this.cartCount(lesson.id);
-                    await this.updateLesson(lesson, newSpace);
-                }
+                    // stop here if the server didnt save the order
+                    if (!response.ok || !result.acknowledged) {
+                        this.errorMessage = "Sorry, your order could not be submitted. Please try again.";
+                        return;   // keep the cart so the user doesnt lose it
+                    }
 
-                // show message, clear everything and go back to lessons 
-                if (result.acknowledged) {
+                    // order saved, now update the spaces for each lesson
+                    for (let lesson of this.cartLessons) {
+                        let newSpace = lesson.space - this.cartCount(lesson.id);
+                        await this.updateLesson(lesson, newSpace);
+                    }
+
+                    // show message, clear everything and go back to lessons
+                    this.errorMessage = "";
                     this.confirmationMessage = "Thank you " + orderBody.name + ", your order has been submitted!";
+                    this.cart = [];
+                    this.order.name = "";
+                    this.order.phone = "";
+                    this.displayCart = false;
+                    this.searchText = "";
+                    this.selectedTeacher = "";
+                    this.fetchData();
+                } catch (err) {
+                    // network error, e.g. render server is asleep
+                    this.errorMessage = "Could not reach the server. Your cart has been kept, please try again.";
                 }
-                this.cart = [];
-                this.order.name = "";
-                this.order.phone = "";
-                this.displayCart = false;
-                this.searchText = "";
-                this.selectedTeacher = "";
-                this.fetchData();
             }
         }
     })
