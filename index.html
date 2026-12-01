@@ -382,15 +382,32 @@
                 }
                 this.selectedTeacher = "";
                 const url = BASE_URL + "/search?q=" + encodeURIComponent(this.searchText);
-                let response = await (fetch(url));
-                this.lessons = await response.json();
+                try {
+                    let response = await fetch(url);
+                    // server sent an error (e.g. 500) so dont put the error object in lessons
+                    if (!response.ok) {
+                        throw new Error("Search failed");
+                    }
+                    this.lessons = await response.json();
+                    this.errorMessage = "";
+                } catch (err) {
+                    this.errorMessage = "Search is not working right now. Please try again.";
+                }
             },
 
             // GET /teachers for the dropdown (challenge)
             async fetchTeachers() {
                 const url = BASE_URL + "/teachers";
-                let response = await (fetch(url));
-                this.teachers = await response.json();
+                try {
+                    let response = await fetch(url);
+                    if (!response.ok) {
+                        throw new Error("Could not get teachers");
+                    }
+                    this.teachers = await response.json();
+                } catch (err) {
+                    // lessons still work without teachers, so just show a message
+                    this.errorMessage = "Could not load the teachers. Please refresh the page.";
+                }
             },
 
             // GET /teachers/:_id/lessons - only show that teachers lessons (challenge)
@@ -401,8 +418,16 @@
                     return;
                 }
                 const url = BASE_URL + "/teachers/" + this.selectedTeacher + "/lessons";
-                let response = await (fetch(url));
-                this.lessons = await response.json();
+                try {
+                    let response = await fetch(url);
+                    if (!response.ok) {
+                        throw new Error("Could not get teacher lessons");
+                    }
+                    this.lessons = await response.json();
+                    this.errorMessage = "";
+                } catch (err) {
+                    this.errorMessage = "Could not load this teacher's lessons. Please try again.";
+                }
             },
 
             // ----- teacher stuff (names on cards + popup) -----
