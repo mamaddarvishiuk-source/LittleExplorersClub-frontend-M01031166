@@ -138,7 +138,7 @@ button:focus-visible {
 /* disabled buttons still show */
 button:disabled {
     background: #D5DCE4;
-    color: #6B7F96;
+    color: #4A5A6C;                       /* darker so its easier to read */
     box-shadow: none;
     cursor: not-allowed;
 }
@@ -362,6 +362,12 @@ button:disabled {
     color: #fff;
 }
 
+/* lesson with no spaces left, image goes grey */
+.lesson.sold-out img {
+    filter: grayscale(1);
+    opacity: 0.6;
+}
+
 /* turn off animations if reduced motion is on */
 @media (prefers-reduced-motion: reduce) {
     .lesson { transition: none; }
@@ -468,6 +474,12 @@ main > div > h2 {
     outline: none;
     border-color: var(--sky);
     box-shadow: 0 0 0 4px rgba(77, 171, 247, 0.25);
+}
+
+/* red border when name/phone is wrong */
+.checkout input.invalid {
+    border-color: var(--coral);
+    background: #FFF5F5;
 }
 
 .checkout button {

@@ -128,7 +128,7 @@
                 <div class="lesson"
                      v-for="(lesson, index) in sortedLessons"
                      v-bind:key="lesson.id"
-                     v-bind:class="{ active: viewMode === '3d' && index === activeIndex }"
+                     v-bind:class="{ active: viewMode === '3d' && index === activeIndex, 'sold-out': spacesLeft(lesson) === 0 }"
                      v-bind:style="viewMode === '3d' ? cardStyle(index) : {}"
                      v-on:click="goToLesson(index)">
                     <img v-bind:src="imageUrl(lesson)" v-bind:alt="lesson.alt">
@@ -187,13 +187,15 @@
             <div class="checkout">
                 <label>
                     Name
-                    <input type="text" v-model="order.name" placeholder="Letters only">
+                    <input type="text" v-model="order.name" placeholder="Letters only"
+                           v-bind:class="{ invalid: order.name !== '' && !nameIsValid }">
                 </label>
                 <p class="error" v-if="order.name !== '' && !nameIsValid">Name must contain letters only.</p>
 
                 <label>
                     Phone
-                    <input type="text" v-model="order.phone" placeholder="Numbers only">
+                    <input type="text" v-model="order.phone" placeholder="Numbers only"
+                           v-bind:class="{ invalid: order.phone !== '' && !phoneIsValid }">
                 </label>
                 <p class="error" v-if="order.phone !== '' && !phoneIsValid">Phone must contain numbers only.</p>
 
